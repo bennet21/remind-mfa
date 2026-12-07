@@ -11,7 +11,7 @@ estimate. All bars show cement contained in concrete, at the last historic year.
 produced: absolute (t/capita) and relative (bottom-up = 100%).
 
 Data sources (all reduced to cement-in-concrete by region and stock type at the last historic year):
-- bottom-up: pure bottom-up in-use concrete stock incl. unoccupied residential stock, computed
+- bottom-up: pure bottom-up in-use concrete stock incl. unoccupied floorspace, computed
   from the pre-reconciliation parameters and converted to cement via `cement_ratio`
 - reconciled: in-use stock of the reconciled model run
 - top-down: in-use stock of the model run without reconciliation

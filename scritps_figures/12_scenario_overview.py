@@ -129,7 +129,8 @@ ROW_GROUPS = [
             TableRow("Floor area", "driver_scen", "driver"),
             TableRow("Material intensity", "concrete_building_mi", "factor"),
             TableRow("Timber share of new floor area", "min_timber_share", "min_share"),
-            TableRow("Unoccupied residential stock", "unoccupied_residential_stock_share",
+            # the scenarios set the residential share only
+            TableRow("Unoccupied residential floor area", "unoccupied_floorspace_share",
                      "target_share"),
         ),
     ),
@@ -163,7 +164,7 @@ BASELINE_DESCRIPTIONS = {
     "reuse_share": "none",
     "concrete_building_mi": "current level",
     "min_timber_share": "→ global mean (low GDP)",
-    "unoccupied_residential_stock_share": "current; China →10%",
+    "unoccupied_floorspace_share": "current; China res. →10%, com. →5%",
     "stock_factor": "saturation curve",
 }
 

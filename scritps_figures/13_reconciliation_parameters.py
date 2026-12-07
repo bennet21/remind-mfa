@@ -686,7 +686,7 @@ def plot_corrections(
 PARAMETER_DISPLAY_NAMES = {
     "floorspace_pc": "Floor space per capita",
     "floorspace_net_to_gross": "Net-to-gross floor space",
-    "unoccupied_residential_stock_share": "Unoccupied res. share",
+    "unoccupied_floorspace_share": "Unoccupied share",
     "residential_type_split": "Res. type split",
     "structure_split": "Structure split",
     "concrete_building_mi": "Concrete intensity",
@@ -702,7 +702,7 @@ PARAMETER_SECTIONS = {
     "Bottom-up": [
         "floorspace_pc",
         "floorspace_net_to_gross",
-        "unoccupied_residential_stock_share",
+        "unoccupied_floorspace_share",
         "residential_type_split",
         "structure_split",
         "concrete_building_mi",

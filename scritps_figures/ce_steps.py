@@ -37,7 +37,7 @@ class CEStep:
 
 
 CE_STEPS = [
-    CEStep("Less vacancy", "Narrow", ("unoccupied_residential_stock_share",)),
+    CEStep("Less vacancy", "Narrow", ("unoccupied_floorspace_share",)),
     CEStep("Lighter design", "Narrow", ("stock_factor", "concrete_building_mi")),
     CEStep("Less clinker/cement", "Narrow", ("clinker_ratio", "cement_ratio")),
     CEStep("More timber", "Narrow", ("min_timber_share",)),

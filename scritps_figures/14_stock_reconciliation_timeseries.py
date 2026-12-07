@@ -14,8 +14,6 @@ Colors follow figure 10 (top-down red, bottom-up blue), the other uses are grey.
 estimates have the colors of their reconciled partners with a lower opacity. The stocks used by
 the model are highlighted by a grey band. In the future, all unused stocks are dashed. The lines
 are labelled at their right end instead of a legend (in the regional figure, in the world panel).
-The bottom-up stock is only shown from BU_FIRST_YEAR on, as the floorspace stock is set to zero
-before (see `StockDrivenBottomUpCementMFASystem.compute_floorspace_stock`).
 
 Uses the scenario MAIN_SCENARIO on the region level REGION_MAPPING. The data is extracted from a
 model run that computes the top-down and bottom-up MFA once with the input and once with the output
@@ -60,9 +58,6 @@ from remind_mfa.common.helpers import init_model
 
 RECONCILIATION_CACHE = PATH_CEMENT / "cache" / f"cement_reconciliation_{REGION_MAPPING}.pickle"
 FIGURE_CACHE = figure_cache_dir(MAIN_SCENARIO, REGION_MAPPING) / "stock_timeseries.pickle"
-
-# First year of the bottom-up stock (floorspace stock is zero before).
-BU_FIRST_YEAR = 2000
 
 # Shown period.
 PLOT_YEARS = (2000, 2050)
@@ -270,8 +265,6 @@ def shown_values(
         key: per_capita(getattr(data, key), data.population, regions)[shown]
         for key in (*SERIES_STYLES, "used", "other_used")
     }
-    for key in ("bu_pre", "bu_post"):
-        values[key] = np.where(years >= BU_FIRST_YEAR, values[key], np.nan)
     return years, values
 
 

@@ -135,9 +135,9 @@ class ReconciledData:
         emissions: Gross process CO2 (t) from calcination for `demand`, dims (t, r).
         population: Population, dims (t, r).
         bu_stock: Pre-reconciliation bottom-up cement-in-concrete stock in the last historical
-            year, incl. unoccupied residential stock, dims (r, b).
+            year, incl. unoccupied floorspace, dims (r, b).
         bu_concrete_stock: Pre-reconciliation bottom-up concrete stock (product mass) in the
-            last historical year, incl. unoccupied residential stock, dims (r, b).
+            last historical year, incl. unoccupied floorspace, dims (r, b).
     """
 
     inflow: fd.FlodymArray
@@ -231,7 +231,7 @@ def bottom_up_concrete_stock(model) -> fd.FlodymArray:
     reconciliation = model.parameter_reconciliation
     # reduced to the reconciliation year (last historical year)
     prm = reconciliation.reduce_prms(reconciliation.input_prms)
-    return BU.concrete_from_floorspace(BU.calc_gross_floorspace(prm), prm).sum_to(("r", "b"))
+    return BU.concrete_from_floorspace(BU.calc_total_floorspace(prm), prm).sum_to(("r", "b"))
 
 
 def bottom_up_cement_stock(model) -> fd.FlodymArray:
