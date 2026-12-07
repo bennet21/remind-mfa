@@ -274,7 +274,7 @@ def merge_parameters_sources(
         "cao_emission_factor": "Stoichiometry",
         "floorspace_pc": "[@edgeb26]",
         "floorspace_net_to_gross": "[@Rck2020]",
-        "unoccupied_residential_stock_share": "[@Zheng2025]",
+        "unoccupied_floorspace_share": "[@Zheng2025]",
     }
     if CUSTOM_SOURCES:
         mapped = merged_df["Name"].map(CUSTOM_SOURCES)
@@ -309,6 +309,10 @@ def _combine_sources(existing, custom):
 
 def scenario_parameters_markdown(groups: dict[str, list]) -> str:
     """Markdown list of scenario parameter definitions for the docs, one subsection per group.
+
+    A list is used instead of a table on purpose: markdown tables do not wrap long cell
+    content well, so descriptions longer than one line become hard to read at the line widths
+    of GitHub and readthedocs. Descriptions are expected to grow over time.
 
     Args:
         groups: Subsection title (e.g. "Cement (bottom-up module)") mapped to the list of
