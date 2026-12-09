@@ -32,7 +32,7 @@ from constants import (
     SSP_DASHES,
     SSP_LABELS,
 )
-from helpers import add_last_historical_line, load_figure_data, to_h12
+from helpers import add_last_historical_line, load_figure_data, model_to_h12_mapping, to_h12
 
 GT_PER_T = 1e-9
 BAND_OPACITY = 0.15
@@ -75,10 +75,12 @@ VALIDATION_FILE = Path("data_in/validation/validation.mif")
 VALIDATION_VARIABLE = "Material Demand|Non-Metallic Minerals|Cement"
 VALIDATION_SOURCES = {
     "Arp et al 2026": ("SSP2 Baseline (BL)", "circle-open", "Arp et al. (2026), SSP2 Baseline"),
-    "IEA WEO 2025": ("Stated Policies", "diamond-open", "IEA (2025), Stated Policies"),
+    "IEA WEO 2026": ("Stated Policies", "diamond-open", "IEA (2026), Stated Policies"),
     "WCA 2024": ("BAU", "square-open", "WCA (2024), Business as usual"),
 }
 VALIDATION_YEARS = [2035, 2050, 2100]
+# Region resolution of the validation data (independent of the model runs).
+VALIDATION_REGION_MAPPING = "gtap155"
 VALIDATION_LINE_SOURCES = {"Arp et al 2026"}
 VALIDATION_COLOR = "rgba(80,80,80,0.7)"
 VALIDATION_MARKER_SIZE = 7
@@ -110,13 +112,21 @@ def read_validation() -> pd.DataFrame:
     """Baseline cement demand (Gt) of the validation sources, indexed by source and region, with
     one column per year."""
     data = pd.read_csv(VALIDATION_FILE, sep=";", na_values="N/A")
-    is_baseline = [
-        model in VALIDATION_SOURCES and scenario == VALIDATION_SOURCES[model][0]
-        for model, scenario in zip(data["Model"], data["Scenario"])
-    ]
+    is_baseline = pd.Series(
+        [
+            model in VALIDATION_SOURCES and scenario == VALIDATION_SOURCES[model][0]
+            for model, scenario in zip(data["Model"], data["Scenario"])
+        ],
+        index=data.index,
+    )
     data = data[(data["Variable"] == VALIDATION_VARIABLE) & is_baseline]
     years = [column for column in data.columns if column.isdigit()]
-    data = data.set_index(["Model", "Region"])[years] * GT_PER_MT
+    # The sources are given for GTAP regions (and the world): sum them to the H12 regions, in the
+    # years where all of the regions' values are available.
+    h12_of_region = model_to_h12_mapping(VALIDATION_REGION_MAPPING)
+    data = data.assign(Region=data["Region"].map(lambda region: h12_of_region.get(region, region)))
+    grouped = data.groupby(["Model", "Region"])[years]
+    data = grouped.sum(min_count=1).where(grouped.count().eq(grouped.size(), axis=0)) * GT_PER_MT
     data.columns = [int(year) for year in years]
     return data
 

@@ -197,9 +197,11 @@ def process_emissions(demand: fd.FlodymArray, parameters: dict) -> fd.FlodymArra
     production flow, so emissions are attributed to the consuming region.
     """
     clinker = demand * parameters["clinker_ratio"]
-    cao_per_clinker = (
-        parameters["clinker_cao_ratio"]
-        + parameters["clinker_loss_rate"] * parameters["ckd_cao_ratio"]
+    # The scalar term is cast to the dims of the loss rate: flodym sums a scalar + regional array
+    # over the shared dims (here none), which would add up the loss rates of all regions.
+    loss_rate = parameters["clinker_loss_rate"]
+    cao_per_clinker = parameters["clinker_cao_ratio"].cast_to(loss_rate.dims) + (
+        loss_rate * parameters["ckd_cao_ratio"]
     )
     return (clinker * cao_per_clinker * parameters["cao_emission_factor"]).cast_to(demand.dims)
 
