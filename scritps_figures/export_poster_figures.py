@@ -57,16 +57,16 @@ class PosterFigures:
 
 POSTER_FIGURES = [
     PosterFigures("15_h12_region_map.py", ["fig15_h12_region_map_compact"]),
-    PosterFigures("01_demand_by_structure.py", ["fig1_demand_by_structure_IND_SSP2"],
-                  {"SCENARIOS": ["SSP2"], "SINGLE_REGION": "IND", "SINGLE_REGION_MAPPING": "h12"}),
-    PosterFigures("01_demand_by_structure.py", ["fig1_demand_by_structure_USA_SSP2"],
-                  {"SCENARIOS": ["SSP2"], "SINGLE_REGION": "USA", "SINGLE_REGION_MAPPING": "h12"}),
-    PosterFigures("01_demand_by_structure.py", ["fig1_demand_by_structure_GRC_SSP2"],
-                  {"SCENARIOS": ["SSP2"], "SINGLE_REGION": "GRC",
-                   "SINGLE_REGION_MAPPING": "gtap155"}),
+    PosterFigures("01_stacked_timeseries.py",
+                  ["fig1_demand_by_structure_IND_SSP2", "fig1_demand_by_structure_USA_SSP2",
+                   "fig1_demand_by_structure_GRC_SSP2"],
+                  {"SCENARIO_KEYS": ["SSP2"], "STACKS": ["structure"], "LAYOUTS": ["single"],
+                   "SINGLE_REGIONS": ["IND", "USA", "GRC"], "SHOW_LEGEND": False}),
     PosterFigures("12_scenario_overview.py", ["fig12_scenario_overview", "fig12_circularity_depth"]),
     PosterFigures("11_ce_waterfall_emissions.py", ["fig11_ce_waterfall_process_emissions_h12"]),
-    PosterFigures("03_production_by_ssp.py", ["fig3_production_by_ssp_agg_horizontal"]),
+    PosterFigures("03_scenario_timeseries.py", ["fig3_cement_production_agg"],
+                  {"QUANTITY_KEYS": ["cement_production"], "PER_CAPITA": [False],
+                   "LAYOUTS": ["agg"]}),
 ]
 
 TRANSPARENT = "rgba(0,0,0,0)"

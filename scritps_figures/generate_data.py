@@ -8,8 +8,9 @@ Runs the cement model twice per scenario, with config/figs_cement.toml stacked o
 - reconciled: parameter reconciliation on (set in the overlay), exported with RECONCILED_PREFIX.
 - unreconciled: parameter reconciliation off, exported with UNRECONCILED_PREFIX.
 
-After each run, the data needed by the figures is extracted into a small cache
-(helpers.figure_cache_paths), so the figure scripts do not need to load the model pickles.
+After each run, the data needed by the figures is extracted into small caches
+(helpers.figure_cache_paths and, for reconciled runs, helpers.regional_series_cache_path), so the
+figure scripts do not need to load the model pickles.
 
 With `--ce-steps`, the intermediate steps of the given CE scenarios (default: all CE scenarios in
 constants.SCENARIOS) are run instead (see ce_steps.py, figure 11). These are reconciled runs that
@@ -33,7 +34,14 @@ from constants import (
 )
 
 from ce_steps import CEStepChain
-from helpers import extract_reconciled, extract_unreconciled, figure_cache_paths, save_pickle
+from helpers import (
+    extract_reconciled,
+    extract_regional_series,
+    extract_unreconciled,
+    figure_cache_paths,
+    regional_series_cache_path,
+    save_pickle,
+)
 
 from remind_mfa.common.config_loader import load_config
 from remind_mfa.common.helpers import ModelNames, init_model
@@ -74,6 +82,10 @@ def run(scenario: str, reconcile: bool, region_mapping: str) -> None:
     extract = extract_reconciled if reconcile else extract_unreconciled
     save_pickle(extract(model), cache_path)
     logging.info(f"Wrote {cache_path}")
+    if reconcile:
+        series_path = regional_series_cache_path(scenario, region_mapping)
+        save_pickle(extract_regional_series(model), series_path)
+        logging.info(f"Wrote {series_path}")
 
 
 def run_ce_steps(ce_scenario: str, region_mapping: str) -> None:

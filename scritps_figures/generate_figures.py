@@ -2,7 +2,7 @@
 
 Run from the repo root: `uv run --no-sync python scritps_figures/generate_figures.py`.
 Each figure script is run as its own process, in order, exactly as if invoked by hand
-(e.g. `uv run --no-sync python scritps_figures/01_demand_by_structure.py`).
+(e.g. `uv run --no-sync python scritps_figures/01_stacked_timeseries.py`).
 """
 
 import subprocess

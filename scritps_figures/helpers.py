@@ -259,6 +259,92 @@ def extract_reconciled(model) -> ReconciledData:
     )
 
 
+# Flows of the reconciled run kept as regional time series (see `extract_regional_series`).
+REGIONAL_FLOWS = {
+    "cement_production": "cement_production => cement_market",
+    "clinker_production": "clinker_production => clinker_market",
+    "cement_demand": "cement_market => construction",
+}
+# Flows of the reconciled run kept with all their dimensions (with `SHORT_ITEM_NAMES`).
+DETAILED_FLOWS = {"cement_demand_by_use": "cement_market => construction"}
+
+
+@dataclass(frozen=True)
+class Quantity:
+    """A series of `load_regional_series` (in t) and how it is labelled.
+
+    Attributes:
+        key: Name of the series, also used in the file names.
+        title: Name of the quantity on the axis.
+        unit: Unit of the total (the values are converted from t to Gt).
+        per_capita_unit: Unit of the value per capita (t per person).
+        validation_variable: Variable of the validation data, if there is any.
+    """
+
+    key: str
+    title: str
+    unit: str
+    per_capita_unit: str
+    validation_variable: str | None = None
+
+    def label(self, per_capita: bool = False) -> str:
+        if per_capita:
+            return f"{self.title} per capita ({self.per_capita_unit})"
+        return f"{self.title} ({self.unit})"
+
+
+QUANTITIES = {
+    quantity.key: quantity
+    for quantity in (
+        Quantity("cement_production", "Cement production", "Gt", "t/cap"),
+        Quantity("clinker_production", "Clinker production", "Gt", "t/cap"),
+        Quantity(
+            "cement_demand",
+            "Cement demand",
+            "Gt",
+            "t/cap",
+            validation_variable="Material Demand|Non-Metallic Minerals|Cement",
+        ),
+        Quantity("process_emissions", "Process emissions", "Gt CO₂", "t CO₂/cap"),
+    )
+}
+
+
+def extract_regional_series(model) -> dict[str, fd.FlodymArray]:
+    """Time series of a reconciled model run (`model.bu_mfa_reconciled`), dims (t, r), by name.
+
+    Contains the flows of `REGIONAL_FLOWS` (t), the process emissions (t CO2, attributed to the
+    consuming region as in `ReconciledData.emissions`) and the population. The flows of
+    `DETAILED_FLOWS` keep all their dimensions.
+    """
+    mfa = model.bu_mfa_reconciled
+    series = {name: mfa.flows[flow].sum_to(("t", "r")) for name, flow in REGIONAL_FLOWS.items()}
+    for name, flow in DETAILED_FLOWS.items():
+        series[name] = with_short_item_names(mfa.flows[flow])
+    prm = {**mfa.parameters, **read_emission_parameters(model)}
+    series["process_emissions"] = process_emissions(series["cement_demand"], prm)
+    series["population"] = prm["population"].sum_to(("t", "r"))
+    return series
+
+
+def regional_series_cache_path(ssp: str, region_mapping: str = REGION_MAPPING) -> Path:
+    return figure_cache_dir(ssp, region_mapping) / "regional_series.pickle"
+
+
+def load_regional_series(
+    ssp: str, region_mapping: str = REGION_MAPPING, force_refresh: bool = False
+) -> dict[str, fd.FlodymArray]:
+    """Regional time series of a reconciled run (see `extract_regional_series`), from the figure
+    cache if possible. The cache is rebuilt if it lacks a flow of `REGIONAL_FLOWS` or
+    `DETAILED_FLOWS`."""
+    source = source_pickle(ssp, True, region_mapping)
+    cache_path = regional_series_cache_path(ssp, region_mapping)
+    series = load_cached(source, cache_path, extract_regional_series, force_refresh)
+    if not set(REGIONAL_FLOWS) | set(DETAILED_FLOWS) <= set(series):
+        series = load_cached(source, cache_path, extract_regional_series, force_refresh=True)
+    return series
+
+
 def extract_unreconciled(model) -> UnreconciledData:
     """Figure data of a model run without reconciliation (`model.future_mfa`)."""
     mfa = model.future_mfa

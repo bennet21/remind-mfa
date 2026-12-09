@@ -5,8 +5,10 @@ import pyam
 PATH_CEMENT = Path("data_out")
 CACHE_DIR_CEMENT = Path("data/cement/output/cache")
 FIGURES_DIR = Path("data/cement/output/figures")
-# Set to "rgba(0,0,0,0)" to export figures with a transparent background.
-BACKGROUND = "white"
+TRANSPARENT = "rgba(0,0,0,0)"
+# Switch for the background of all figures: white, or transparent (e.g. for coloured slides).
+TRANSPARENT_BACKGROUND = False
+BACKGROUND = TRANSPARENT if TRANSPARENT_BACKGROUND else "white"
 FIRST_MODEL_YEAR = 1880
 LAST_HISTORICAL_YEAR = 2025
 # First year shown on the time axes.
@@ -139,6 +141,15 @@ AGG_REGION_COLORS = {
     "Rest of the World": "#B2B2B2",
     "China": "#003466",
     "OECD": "#004F00",
+}
+
+# Dusty palette (indigo, rose, mustard, olive, orchid) of the aggregated regions.
+AGG_REGION_COLORS_3 = {
+    "OECD": "#5B5EA6",
+    "Rest of the World": "#C9606B",
+    "S & SE Asia": "#D4A93F",
+    "Sub-Saharan Africa": "#8FA55A",
+    "China": "#D98FCB",
 }
 
 # Neutral warm taupe for historical segments, distinct from the AGG_REGION_COLORS palette
