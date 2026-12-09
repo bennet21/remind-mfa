@@ -15,10 +15,10 @@ estimates have the colors of their reconciled partners with a lower opacity. The
 the model are highlighted by a grey band. In the future, all unused stocks are dashed. The lines
 are labelled at their right end instead of a legend (in the regional figure, in the world panel).
 
-Uses the scenario MAIN_SCENARIO on the region level REGION_MAPPING. The data is extracted from a
-model run that computes the top-down and bottom-up MFA once with the input and once with the output
-parameters of the reconciliation. The reconciliation result is read from its cache
-(`<export.path>/cache/cement_reconciliation_<region mapping>.pickle`) if possible.
+Uses the scenario MAIN_SCENARIO on the region level RUN_REGION_MAPPING (h12). The data is
+extracted from a model run that computes the top-down and bottom-up MFA once with the input and
+once with the output parameters of the reconciliation. The reconciliation result is read from
+its cache (`<export.path>/cache/cement_reconciliation_<region mapping>.pickle`) if possible.
 
 Run from the repository root:
     uv run python scritps_figures/14_stock_reconciliation_timeseries.py
@@ -41,7 +41,6 @@ from constants import (
     LAST_HISTORICAL_YEAR,
     MAIN_SCENARIO,
     PATH_CEMENT,
-    REGION_MAPPING,
     figure_cache_dir,
 )
 from helpers import (
@@ -56,8 +55,12 @@ from generate_data import build_cfg
 from remind_mfa.common.common_model import CommonModel
 from remind_mfa.common.helpers import init_model
 
-RECONCILIATION_CACHE = PATH_CEMENT / "cache" / f"cement_reconciliation_{REGION_MAPPING}.pickle"
-FIGURE_CACHE = figure_cache_dir(MAIN_SCENARIO, REGION_MAPPING) / "stock_timeseries.pickle"
+# Region resolution of the model run. Overrides constants.REGION_MAPPING: the stock computation
+# runs out of memory with the GTAP 155 regions.
+RUN_REGION_MAPPING = "h12"
+
+RECONCILIATION_CACHE = PATH_CEMENT / "cache" / f"cement_reconciliation_{RUN_REGION_MAPPING}.pickle"
+FIGURE_CACHE = figure_cache_dir(MAIN_SCENARIO, RUN_REGION_MAPPING) / "stock_timeseries.pickle"
 
 # Shown period.
 PLOT_YEARS = (2000, 2050)
@@ -196,7 +199,8 @@ def run_projection(model, parameters: dict[str, fd.Parameter]):
 def extract_figure_data() -> StockTimeseriesData:
     """Run the cement model up to the reconciliation and project the stocks with the input and
     the output parameters of the reconciliation."""
-    model = init_model(cfg=build_cfg(MAIN_SCENARIO, reconcile=True, region_mapping=REGION_MAPPING))
+    cfg = build_cfg(MAIN_SCENARIO, reconcile=True, region_mapping=RUN_REGION_MAPPING)
+    model = init_model(cfg=cfg)
     CommonModel.run(model, future=False)
     model.parameters = model.historical_parameters
     model.reconcile_parameters()
@@ -250,7 +254,7 @@ def per_capita(
 
 def agg_region_members(agg_region: str) -> list[str]:
     """Model regions that belong to an aggregated region of `AGG_REGIONS`."""
-    to_h12 = model_to_h12_mapping(REGION_MAPPING)
+    to_h12 = model_to_h12_mapping(RUN_REGION_MAPPING)
     return [region for region, h12 in to_h12.items() if AGG_REGIONS[h12] == agg_region]
 
 
@@ -531,13 +535,13 @@ def plot_agg_regions(data: StockTimeseriesData, output_name: str):
 
 
 figure_data = load_figure_data()
-plot_global(figure_data, f"fig14_stock_reconciliation_timeseries_global_{REGION_MAPPING}")
-plot_agg_regions(figure_data, f"fig14_stock_reconciliation_timeseries_agg_{REGION_MAPPING}")
+plot_global(figure_data, f"fig14_stock_reconciliation_timeseries_global_{RUN_REGION_MAPPING}")
+plot_agg_regions(figure_data, f"fig14_stock_reconciliation_timeseries_agg_{RUN_REGION_MAPPING}")
 # step-by-step build-up of the global figure (e.g. for slides), with shared axes
 for step, (keys, show_used) in enumerate(BUILD_UP_STEPS, start=1):
     plot_global(
         figure_data,
-        f"fig14_stock_reconciliation_timeseries_global_step{step}_{REGION_MAPPING}",
+        f"fig14_stock_reconciliation_timeseries_global_step{step}_{RUN_REGION_MAPPING}",
         keys,
         show_used,
         range_keys=(*BUILD_UP_STEPS[-1][0], "used", "other_used"),

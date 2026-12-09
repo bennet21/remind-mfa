@@ -14,7 +14,7 @@ The violins show the distribution over all model regions. The points show the N_
 model regions with the largest top-down in-use stock (all end uses, before the reconciliation) in
 the last historical year, colored by their H12 region.
 
-Uses the scenario MAIN_SCENARIO on the region level REGION_MAPPING_FIG13. The data is extracted
+Uses the scenario MAIN_SCENARIO on the region level RUN_REGION_MAPPING. The data is extracted
 from a model run up to the reconciliation, which reads the reconciliation result from its cache
 (`<export.path>/cache/cement_reconciliation_<region mapping>.pickle`) if possible.
 
@@ -40,6 +40,7 @@ from constants import (
     LAST_HISTORICAL_YEAR,
     MAIN_SCENARIO,
     PATH_CEMENT,
+    REGION_MAPPING,
     figure_cache_dir,
 )
 from helpers import (
@@ -55,12 +56,12 @@ from remind_mfa.cement.cement_parameter_reconciliation import CementParameterRec
 from remind_mfa.common.common_model import CommonModel
 from remind_mfa.common.helpers import init_model
 
-# Region level of the figure, independent of constants.REGION_MAPPING.
-REGION_MAPPING_FIG13 = "gtap155"
+# Region resolution of the model runs: the global setting, replace it here to override.
+RUN_REGION_MAPPING = REGION_MAPPING
 
-RECONCILIATION_CACHE = PATH_CEMENT / "cache" / f"cement_reconciliation_{REGION_MAPPING_FIG13}.pickle"
+RECONCILIATION_CACHE = PATH_CEMENT / "cache" / f"cement_reconciliation_{RUN_REGION_MAPPING}.pickle"
 FIGURE_CACHE = (
-    figure_cache_dir(MAIN_SCENARIO, REGION_MAPPING_FIG13) / "reconciliation_figure_data.pickle"
+    figure_cache_dir(MAIN_SCENARIO, RUN_REGION_MAPPING) / "reconciliation_figure_data.pickle"
 )
 
 
@@ -132,7 +133,7 @@ def extract_figure_data(model) -> ReconciliationFigureData:
 
 def run_reconciliation():
     """Run the cement model up to (and including) the parameter reconciliation."""
-    model = init_model(cfg=build_cfg(MAIN_SCENARIO, reconcile=True, region_mapping=REGION_MAPPING_FIG13))
+    model = init_model(cfg=build_cfg(MAIN_SCENARIO, reconcile=True, region_mapping=RUN_REGION_MAPPING))
     CommonModel.run(model, future=False)
     model.parameters = model.historical_parameters
     model.reconcile_parameters()
@@ -289,7 +290,7 @@ class PointSeries:
 def country_point_series(rows: list[CorrectionRow], countries: list[str]) -> list[PointSeries]:
     """One series per country in `countries`, colored by its H12 region (one legend entry per
     H12 region)."""
-    to_h12 = model_to_h12_mapping(REGION_MAPPING_FIG13)
+    to_h12 = model_to_h12_mapping(RUN_REGION_MAPPING)
     legend_title = f"{len(countries)} largest regions<br>by stock, colored by<br>H12 region"
     series = []
     shown_h12_regions = set()
@@ -319,7 +320,7 @@ def aggregated_point_series(
     """One series per aggregated region of `AGG_REGIONS`, with the mean over its model regions
     weighted by their top-down stock: the geometric mean of the change factor and the arithmetic
     mean of z (both means in log space). Regions without a defined change factor are skipped."""
-    to_h12 = model_to_h12_mapping(REGION_MAPPING_FIG13)
+    to_h12 = model_to_h12_mapping(RUN_REGION_MAPPING)
     regions = rows[0].regions
     stock_regions = [str(region) for region in td_stock.dims["r"].items]
     weights = np.array([td_stock.values[stock_regions.index(region)] for region in regions])
@@ -799,7 +800,7 @@ if __name__ == "__main__":
     plot_corrections(
         rows,
         point_series,
-        f"fig13_reconciliation_parameters{suffix}_{POINTS}_{REGION_MAPPING_FIG13}",
+        f"fig13_reconciliation_parameters{suffix}_{POINTS}_{RUN_REGION_MAPPING}",
         show_standardized=SHOW_STANDARDIZED,
         show_violins=SHOW_VIOLINS,
     )

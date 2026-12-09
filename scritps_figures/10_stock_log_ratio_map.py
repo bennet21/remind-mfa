@@ -10,8 +10,9 @@ bottom-up stock is larger. Values are grouped into bins whose edges are factors 
 their reciprocals (e.g. 2 and 1/2), i.e. symmetric in ln. Three maps are produced:
 residential + commercial, residential only and commercial only.
 
-Uses the scenario MAIN_SCENARIO on the region level REGION_MAPPING_FIG10 (generate its data with
-`uv run --no-sync python scritps_figures/generate_data.py --region-mapping gtap155 SSP2`).
+Uses the scenario MAIN_SCENARIO on the region level RUN_REGION_MAPPING (by default
+constants.REGION_MAPPING; generate its data with
+`uv run --no-sync python scritps_figures/generate_data.py SSP2`).
 
 Run from the repository root:
     uv run python scritps_figures/10_stock_log_ratio_map.py
@@ -27,13 +28,14 @@ from constants import (
     LAST_HISTORICAL_YEAR,
     MAIN_SCENARIO,
     MODEL_REGIONMAPPING_CSVS,
+    REGION_MAPPING,
 )
 from helpers import load_figure_data
 
 H = LAST_HISTORICAL_YEAR
 
-# Region level of the map, independent of constants.REGION_MAPPING.
-REGION_MAPPING_FIG10 = "gtap155"
+# Region resolution of the model runs: the global setting, replace it here to override.
+RUN_REGION_MAPPING = REGION_MAPPING
 
 # Inner bin edges as factors of TD / BU above 1; their reciprocals are the edges below 1. The
 # outer bins are open.
@@ -71,7 +73,7 @@ STOCK_TYPE_TITLES = {
     "Com": "commercial",
 }
 
-data = load_figure_data(MAIN_SCENARIO, region_mapping=REGION_MAPPING_FIG10)
+data = load_figure_data(MAIN_SCENARIO, region_mapping=RUN_REGION_MAPPING)
 # product mass: sum of cement and non-cement constituents
 td_stock = data.unreconciled.stock[{"t": H, "m": "concrete"}].sum_over("k")
 bu_stock = data.reconciled.bu_concrete_stock
@@ -105,7 +107,7 @@ def bin_labels() -> list[str]:
 
 
 def country_table(region_values: dict[str, float]) -> pd.DataFrame:
-    mapping = pd.read_csv(MODEL_REGIONMAPPING_CSVS[REGION_MAPPING_FIG10], sep=";")
+    mapping = pd.read_csv(MODEL_REGIONMAPPING_CSVS[RUN_REGION_MAPPING], sep=";")
     mapping = mapping[mapping["CountryCode"] != "ATA"]  # Antarctica
     mapping["value"] = mapping["RegionCode"].map(region_values)
     # countries without a model value are drawn as land without data
@@ -198,8 +200,8 @@ def plot_map(stock_type: str, output_name: str):
     save(fig, output_name, width=1300, height=600)
 
 
-plot_map("combined", f"fig10_stock_log_ratio_map_{REGION_MAPPING_FIG10}")
-plot_map("Res", f"fig10_stock_log_ratio_map_res_{REGION_MAPPING_FIG10}")
-plot_map("Com", f"fig10_stock_log_ratio_map_com_{REGION_MAPPING_FIG10}")
+plot_map("combined", f"fig10_stock_log_ratio_map_{RUN_REGION_MAPPING}")
+plot_map("Res", f"fig10_stock_log_ratio_map_res_{RUN_REGION_MAPPING}")
+plot_map("Com", f"fig10_stock_log_ratio_map_com_{RUN_REGION_MAPPING}")
 
 print("END")

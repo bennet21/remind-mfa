@@ -15,7 +15,7 @@ LAST_HISTORICAL_YEAR = 2025
 FIRST_PLOT_YEAR = 1950
 # Region resolution of the model runs the figures are built from: "h12" or "gtap155".
 # Results are aggregated to H12 (and AGG_REGIONS) for plotting.
-REGION_MAPPING = "h12"
+REGION_MAPPING = "gtap155"
 REGIONMAPPING_CSV = Path("scritps_figures/h12.csv")
 # Files mapping iso countries to the regions of each supported REGION_MAPPING.
 MODEL_REGIONMAPPING_CSVS = {
