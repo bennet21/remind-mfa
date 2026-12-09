@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import Literal
 
 import flodym as fd
 import numpy as np
@@ -11,7 +12,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from constants import (
-    AGG_REGION_COLORS,
+    AGG_REGION_COLORS_3,
     AGG_REGION_ORDER,
     AGG_REGIONS,
     H12_REGION_ORDER,
@@ -22,6 +23,7 @@ from constants import (
     figure_cache_dir,
     source_pickle,
 )
+from oklch import lightness_ramp
 
 # Shading range shared across figure scripts (darkest -> lightest function shade).
 SHADE_MIN, SHADE_MAX = -0.30, 0.45
@@ -104,17 +106,38 @@ def shade_levels(n: int) -> list[float]:
     return [SHADE_MIN + (SHADE_MAX - SHADE_MIN) * i / (n - 1) for i in range(n)]
 
 
-def _h12_region_colors() -> dict[str, str]:
+type H12Shading = Literal["blend", "oklch"]
+
+# Base colours of the aggregated regions and the way their H12 regions are shaded:
+# "blend" mixes the base colour with white or black (SHADE_MIN..SHADE_MAX), "oklch" varies only
+# the perceptual lightness at constant hue and chroma (OKLCH_HALF_RANGES by number of regions).
+H12_BASE_COLORS = AGG_REGION_COLORS_3
+H12_SHADING: H12Shading = "oklch"
+OKLCH_HALF_RANGES = {2: 0.06, 3: 0.07, 5: 0.13}
+OKLCH_DEFAULT_HALF_RANGE = 0.10
+
+
+def _h12_region_colors(
+    base_colors: dict[str, str] = H12_BASE_COLORS, shading: H12Shading = H12_SHADING
+) -> dict[str, str]:
     """Colour of each H12 region: shades of the colour of its aggregated region, in
     H12_REGION_ORDER. A region that is alone in its aggregated region keeps that colour.
-    The shades of CAZ and NEU are swapped, so that the neighbouring EUR and NEU differ more."""
+
+    With "blend" shading, the shades of CAZ and NEU are swapped, so that the neighbouring EUR and
+    NEU differ more. With "oklch" shading, the shades run from dark to light in region order.
+    """
     colors = {}
     for agg_region in AGG_REGION_ORDER:
         members = [region for region in H12_REGION_ORDER if AGG_REGIONS[region] == agg_region]
-        levels = shade_levels(len(members)) if len(members) > 1 else [0.0]
-        for region, level in zip(members, levels):
-            colors[region] = shade(AGG_REGION_COLORS[agg_region], level)
-    colors["CAZ"], colors["NEU"] = colors["NEU"], colors["CAZ"]
+        if shading == "oklch":
+            half_range = OKLCH_HALF_RANGES.get(len(members), OKLCH_DEFAULT_HALF_RANGE)
+            shades = lightness_ramp(base_colors[agg_region], len(members), half_range)
+        else:
+            levels = shade_levels(len(members)) if len(members) > 1 else [0.0]
+            shades = [shade(base_colors[agg_region], level) for level in levels]
+        colors.update(zip(members, shades))
+    if shading == "blend":
+        colors["CAZ"], colors["NEU"] = colors["NEU"], colors["CAZ"]
     return {region: colors[region] for region in H12_REGION_ORDER}
 
 

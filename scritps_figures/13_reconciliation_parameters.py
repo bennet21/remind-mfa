@@ -32,18 +32,23 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from constants import (
-    AGG_REGION_COLORS,
+    AGG_REGION_COLORS_3,
     AGG_REGION_ORDER,
     AGG_REGIONS,
     BACKGROUND,
-    COLORS_REMIND,
     FIGURES_DIR,
     LAST_HISTORICAL_YEAR,
     MAIN_SCENARIO,
     PATH_CEMENT,
     figure_cache_dir,
 )
-from helpers import SHORT_ITEM_NAMES, cache_is_valid, model_to_h12_mapping, save_pickle
+from helpers import (
+    H12_REGION_COLORS,
+    SHORT_ITEM_NAMES,
+    cache_is_valid,
+    model_to_h12_mapping,
+    save_pickle,
+)
 
 from generate_data import build_cfg
 from remind_mfa.cement.cement_parameter_reconciliation import CementParameterReconciliation
@@ -298,7 +303,7 @@ def country_point_series(rows: list[CorrectionRow], countries: list[str]) -> lis
                 legend_group="countries",
                 legend_title=legend_title,
                 show_in_legend=h12_region not in shown_h12_regions,
-                color=COLORS_REMIND[h12_region],
+                color=H12_REGION_COLORS[h12_region],
                 z=np.array([row.z[index] for row in rows]),
                 change_factor=np.array([row.change_factor[index] for row in rows]),
                 jitter=JITTER,
@@ -340,7 +345,7 @@ def aggregated_point_series(
                 legend_group="aggregated",
                 legend_title="Stock-weighted mean",
                 show_in_legend=True,
-                color=AGG_REGION_COLORS[aggregated_region],
+                color=AGG_REGION_COLORS_3[aggregated_region],
                 z=np.array(z_means),
                 change_factor=np.array(change_factor_means),
                 y_offset=float(y_offset),

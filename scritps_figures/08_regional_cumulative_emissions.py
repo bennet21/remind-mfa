@@ -31,7 +31,7 @@ from plotly.subplots import make_subplots
 
 from constants import (
     BACKGROUND,
-    AGG_REGION_COLORS,
+    AGG_REGION_COLORS_3,
     AGG_REGION_ORDER,
     CE_SHADE,
     CUMULATIVE_MARKER_YEAR_HISTORICAL,
@@ -46,7 +46,7 @@ from constants import (
 from helpers import aggregate_by_region, load_figure_data, shade, to_h12
 
 GT_PER_T = 1e-9
-REGION_COLORS = AGG_REGION_COLORS
+REGION_COLORS = AGG_REGION_COLORS_3
 ARROW_COLOR = "#1a1a1a"
 CALLOUT_COLOR = "#555555"
 MARKER_COLOR = "#222222"

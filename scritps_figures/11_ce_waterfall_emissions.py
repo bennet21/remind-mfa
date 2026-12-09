@@ -33,7 +33,8 @@ import plotly.graph_objects as go
 
 from ce_steps import CEStepChain
 from constants import (
-    AGG_REGION_COLORS,
+    AGG_REGION_COLORS_3,
+    AGG_REGION_ORDER,
     AGG_REGIONS,
     BACKGROUND,
     FIGURES_DIR,
@@ -133,16 +134,16 @@ class RegionLevel:
         return result
 
 
+# Labels of the aggregated regions that are wrapped to fit left of the first bar.
+AGG_REGION_LABELS = {
+    "Sub-Saharan Africa": "Sub-Saharan<br>Africa",
+    "Rest of the World": "Rest of<br>the World",
+}
+
 AGGREGATED = RegionLevel(
     name="",
-    labels={
-        "Sub-Saharan Africa": "Sub-Saharan<br>Africa",
-        "S & SE Asia": "S & SE Asia",
-        "Rest of the World": "Rest of<br>the World",
-        "China": "China",
-        "OECD": "OECD",
-    },
-    colors=AGG_REGION_COLORS,
+    labels={region: AGG_REGION_LABELS.get(region, region) for region in AGG_REGION_ORDER},
+    colors=AGG_REGION_COLORS_3,
     of_h12=AGG_REGIONS,
     label_space=1.9,
 )

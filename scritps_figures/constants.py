@@ -123,16 +123,17 @@ AGG_REGIONS = {
     "USA": "OECD",
 }
 
+# Bottom to top in stacked plots.
 AGG_REGION_ORDER = [
-    "Sub-Saharan Africa",
-    "S & SE Asia",
-    "Rest of the World",
-    "China",
     "OECD",
+    "Rest of the World",
+    "S & SE Asia",
+    "Sub-Saharan Africa",
+    "China",
 ]
 
 # H12 regions grouped by aggregated region, in the order of AGG_REGION_ORDER.
-H12_REGION_ORDER = ["SSA", "IND", "OAS", "LAM", "MEA", "REF", "CHA", "USA", "EUR", "NEU", "JPN", "CAZ"]
+H12_REGION_ORDER = ["USA", "EUR", "NEU", "JPN", "CAZ", "LAM", "MEA", "REF", "IND", "OAS", "SSA", "CHA"]
 
 # Fixed per-region colors for distinguishing aggregated regions (e.g. figure 8)
 AGG_REGION_COLORS = {
@@ -143,7 +144,18 @@ AGG_REGION_COLORS = {
     "OECD": "#004F00",
 }
 
-# Dusty palette (indigo, rose, mustard, olive, orchid) of the aggregated regions.
+# Alternative palette (blue, gold, green, pink, coral) that avoids the hues of SSP_PALETTE and
+# stays distinguishable under red-green colour blindness.
+AGG_REGION_COLORS_2 = {
+    "OECD": "#2F6B9A",
+    "Rest of the World": "#E3B23C",
+    "S & SE Asia": "#3E9C7C",
+    "Sub-Saharan Africa": "#C77BA6",
+    "China": "#E9786A",
+}
+
+# Dusty palette (indigo, rose, mustard, olive, orchid), meant for OKLCH lightness ramps of the
+# H12 regions (see helpers.H12_SHADING).
 AGG_REGION_COLORS_3 = {
     "OECD": "#5B5EA6",
     "Rest of the World": "#C9606B",
@@ -152,7 +164,7 @@ AGG_REGION_COLORS_3 = {
     "China": "#D98FCB",
 }
 
-# Neutral warm taupe for historical segments, distinct from the AGG_REGION_COLORS palette
+# Neutral warm taupe for historical segments, distinct from the AGG_REGION_COLORS_3 palette
 HISTORICAL_COLOR = "#8C7B6B"
 
 COLOR_PALETTE_1 = [

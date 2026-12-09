@@ -32,7 +32,7 @@ from plotly.subplots import make_subplots
 
 from constants import (
     BACKGROUND,
-    AGG_REGION_COLORS,
+    AGG_REGION_COLORS_3,
     AGG_REGION_ORDER,
     CE_SHADE,
     FIGURES_DIR,
@@ -141,7 +141,7 @@ def make_region_bars(
             xaxis=xref,
             yaxis=yref,
             name=region,
-            marker=dict(color=AGG_REGION_COLORS[region], line=dict(color="white", width=1)),
+            marker=dict(color=AGG_REGION_COLORS_3[region], line=dict(color="white", width=1)),
             showlegend=False,
             hoverinfo="skip",
         )
@@ -275,7 +275,7 @@ def make_ce_savings_boxes(
                 xaxis=xref,
                 yaxis=yref,
                 width=CE_BOX_WIDTH,
-                marker=dict(color=shade(AGG_REGION_COLORS[region], CE_SHADE)),
+                marker=dict(color=shade(AGG_REGION_COLORS_3[region], CE_SHADE)),
                 name=region,
                 showlegend=False,
                 hoverinfo="skip",
