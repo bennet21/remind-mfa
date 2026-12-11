@@ -206,12 +206,61 @@ class StepColumn:
         return self.aspect == DRIVER_ASPECT
 
 
+@dataclass(frozen=True)
+class Reveal:
+    """Parts of the figure shown in one step of a build-up for slides. The axes and the layout are
+    the same in all steps, so the parts appear in place.
+
+    Attributes:
+        name: File name (without extension).
+        groups: Column groups that are drawn: "ssps" (the five SSPs), "pragmatic" and "ambitious"
+            (waterfall and CE scenario), "driver" (step between Pragmatic Circularity and SSP1).
+        savings: Savings brackets that are drawn (as in `SAVINGS_BRACKETS`).
+        total: Whether the total potential is drawn.
+    """
+
+    name: str
+    groups: frozenset[str]
+    savings: tuple[tuple[str, str], ...] = ()
+    total: bool = False
+
+
+SLIDE_STEPS = [
+    Reveal("fig11_slide_1_ssps", frozenset({"ssps"})),
+    Reveal(
+        "fig11_slide_2_pragmatic",
+        frozenset({"ssps", "pragmatic"}),
+        savings=(("SSP2", "SSP2_CE"),),
+    ),
+    Reveal(
+        "fig11_slide_3_driver",
+        frozenset({"ssps", "pragmatic", "driver"}),
+        savings=(("SSP2", "SSP2_CE"),),
+    ),
+    Reveal(
+        "fig11_slide_4_ambitious",
+        frozenset({"ssps", "pragmatic", "driver", "ambitious"}),
+        savings=tuple(SAVINGS_BRACKETS),
+    ),
+    Reveal(
+        "fig11_slide_5_total",
+        frozenset({"ssps", "pragmatic", "driver", "ambitious"}),
+        savings=tuple(SAVINGS_BRACKETS),
+        total=True,
+    ),
+]
+CE_GROUP_OF_SCENARIO = {"SSP2_CE": "pragmatic", "SSP1_CE": "ambitious"}
+
+
 class CEWaterfallFigure:
-    """Bar chart of the cumulative process emissions with waterfalls from SSPs to CE scenarios."""
+    """Bar chart of the cumulative process emissions with waterfalls from SSPs to CE scenarios.
+
+    With `reveal` set, only the parts of that step are drawn (see `Reveal`)."""
 
     def __init__(self):
         self.columns: list[ScenarioColumn | StepColumn] = []
         self.regions = AGGREGATED
+        self.reveal: Reveal | None = None
         for ssp in BASE_ORDER:
             scenario = ScenarioColumn(SSP_LABELS[ssp], cumulative_emissions_by_region(ssp))
             if ssp == DRIVER_STEP_SCENARIO:
@@ -222,6 +271,30 @@ class CEWaterfallFigure:
             self.columns.append(scenario)
             if ssp in CE_OF_PARENT:
                 self._add_waterfall(CEStepChain(CE_OF_PARENT[ssp]))
+
+        self.groups = self._assign_groups()
+
+    def _assign_groups(self) -> list[str]:
+        """Column group (see `Reveal`) of each column; the steps of a waterfall belong to the CE
+        scenario at its end."""
+        ce_labels = {SSP_LABELS[scenario]: group for scenario, group in CE_GROUP_OF_SCENARIO.items()}
+        groups = [""] * len(self.columns)
+        waterfall: list[int] = []
+        for index, column in enumerate(self.columns):
+            if isinstance(column, StepColumn) and column.is_driver_step:
+                groups[index] = "driver"
+            elif isinstance(column, StepColumn):
+                waterfall.append(index)
+            elif column.label in ce_labels:
+                for member in [*waterfall, index]:
+                    groups[member] = ce_labels[column.label]
+                waterfall = []
+            else:
+                groups[index] = "ssps"
+        return groups
+
+    def _shown(self, index: int) -> bool:
+        return self.reveal is None or self.groups[index] in self.reveal.groups
 
     def _add_waterfall(self, chain: CEStepChain):
         totals = [self.columns[-1].total]
@@ -240,7 +313,11 @@ class CEWaterfallFigure:
         )
 
     def _positions(self, column_type: type) -> list[int]:
-        return [index for index, column in enumerate(self.columns) if isinstance(column, column_type)]
+        return [
+            index
+            for index, column in enumerate(self.columns)
+            if isinstance(column, column_type) and self._shown(index)
+        ]
 
     def region_values(self, column: ScenarioColumn) -> dict[str, float]:
         return self.regions.aggregate(column.h12_regions)
@@ -295,6 +372,8 @@ class CEWaterfallFigure:
         for index, (left, right) in enumerate(zip(self.columns[:-1], self.columns[1:])):
             if not isinstance(right, StepColumn) and not isinstance(left, StepColumn):
                 continue
+            if not (self._shown(index) and self._shown(index + 1)):
+                continue
             level = left.after if isinstance(left, StepColumn) else left.total
             shapes.append(
                 dict(
@@ -317,6 +396,8 @@ class CEWaterfallFigure:
         groups = []
         for index, column in enumerate(self.columns):
             if not isinstance(column, StepColumn) or column.is_driver_step:
+                continue
+            if not self._shown(index):
                 continue
             if groups and groups[-1][0] == column.aspect and groups[-1][2] == index - 1:
                 groups[-1] = (column.aspect, groups[-1][1], index)
@@ -415,6 +496,8 @@ class CEWaterfallFigure:
         """Totals above the scenario bars and changes above the step bars."""
         annotations = []
         for index, column in enumerate(self.columns):
+            if not self._shown(index):
+                continue
             if isinstance(column, ScenarioColumn):
                 y, text = column.total, f"<b>{column.total:.0f}</b>"
             else:
@@ -435,15 +518,17 @@ class CEWaterfallFigure:
     def tick_labels(self) -> list[str]:
         """Scenario names on the axis; the steps are labelled below their bars instead."""
         return [
-            f"<b>{column.label.replace(' ', '<br>')}</b>" if isinstance(column, ScenarioColumn) else ""
-            for column in self.columns
+            f"<b>{column.label.replace(' ', '<br>')}</b>"
+            if isinstance(column, ScenarioColumn) and self._shown(index)
+            else ""
+            for index, column in enumerate(self.columns)
         ]
 
     def step_label_annotations(self) -> list[dict]:
         """Name of each step directly below its bar."""
         annotations = []
         for index, column in enumerate(self.columns):
-            if not isinstance(column, StepColumn):
+            if not isinstance(column, StepColumn) or not self._shown(index):
                 continue
             text = wrap(column.label)
             annotations.append(
@@ -488,6 +573,8 @@ class CEWaterfallFigure:
         """Shapes and labels of the brackets spanning each SSP-to-CE waterfall."""
         shapes, annotations = [], []
         for start_ssp, end_ssp in SAVINGS_BRACKETS:
+            if self.reveal is not None and (start_ssp, end_ssp) not in self.reveal.savings:
+                continue
             first, last = self._scenario_index(start_ssp), self._scenario_index(end_ssp)
             top = max(self._top(column) for column in self.columns[first : last + 1])
             y_bar = top + self._pixels_to_data(SAVINGS_BRACKET_OFFSET)
@@ -519,6 +606,8 @@ class CEWaterfallFigure:
 
     def total_potential(self) -> tuple[list[dict], list[dict]]:
         """A downward arrow right of the last bar for the total potential, with short end caps."""
+        if self.reveal is not None and not self.reveal.total:
+            return [], []
         start, end = (self.columns[self._scenario_index(ssp)] for ssp in TOTAL_POTENTIAL)
         end_index = self._scenario_index(TOTAL_POTENTIAL[1])
         x_arrow = end_index + SCENARIO_BAR_WIDTH / 2 + 0.3
@@ -671,5 +760,10 @@ for region_level in (AGGREGATED, H12):
         width=WIDTH,
         height=HEIGHT,
     )
+# build-up for slides, H12 regions
+figure.regions = H12
+for reveal in SLIDE_STEPS:
+    figure.reveal = reveal
+    save(figure.plot(), reveal.name, width=WIDTH, height=HEIGHT)
 
 print("END")
