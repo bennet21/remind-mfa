@@ -10,18 +10,29 @@ quantity compared by the reconciliation, as estimated by
 In addition, it shows the top-down stock of the other uses (concrete in industrial buildings and
 civil engineering, and all mortar; product mass), prior and reconciled. The final MFA uses its
 reconciled estimate.
-Colors follow figure 10 (top-down red, bottom-up blue), the other uses are grey. The prior
-estimates have the colors of their reconciled partners with a lower opacity. The stocks used by
-the model are highlighted by a grey band. In the future, all unused stocks are dashed. The lines
-are labelled at their right end instead of a legend (in the regional figure, in the world panel).
 
-Uses the scenario MAIN_SCENARIO on the region level RUN_REGION_MAPPING (h12). The data is
-extracted from a model run that computes the top-down and bottom-up MFA once with the input and
-once with the output parameters of the reconciliation. The reconciliation result is read from
-its cache (`<export.path>/cache/cement_reconciliation_<region mapping>.pickle`) if possible.
+Colors follow figure 10 (top-down red, bottom-up blue), the other uses are grey. The combined
+stock is a thick black line underneath the estimates. The prior estimates end in the last
+historical year; the reconciled ones are extended into the future, dashed where the model does
+not use them.
+
+Region layouts (`LAYOUTS`, see region_layouts.py), with the regions of `SINGLE_REGIONS` for the
+"single" layout. In the "single" layout, the lines are labelled at their right end, the other
+layouts have a legend right of the panels.
+
+Each figure is made once per build-up step of `STEPS` (e.g. for slides), all with the same axes:
+first the prior estimates until the last historical year (bottom-up, other uses, top-down, then
+the reconciled ones, with the prior ones faded), then the reconciled estimates extended into the
+future step by step, with the combined stock. The last step ("full") keeps the plain file name,
+the others end in `_step<number>_<step>`.
+
+Uses the scenario MAIN_SCENARIO on the region level RUN_REGION_MAPPING. The data is extracted from
+a model run that computes the top-down and bottom-up MFA once with the input and once with the
+output parameters of the reconciliation. The reconciliation result is read from its cache
+(`<export.path>/cache/cement_reconciliation_<region mapping>.pickle`) if possible.
 
 Run from the repository root:
-    uv run python scritps_figures/14_stock_reconciliation_timeseries.py
+    uv run --no-sync python scritps_figures/14_stock_reconciliation_timeseries.py
 """
 
 import copy
@@ -31,100 +42,169 @@ from dataclasses import dataclass
 import flodym as fd
 import numpy as np
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 
 from constants import (
-    AGG_REGION_ORDER,
-    AGG_REGIONS,
-    BACKGROUND,
     FIGURES_DIR,
     LAST_HISTORICAL_YEAR,
     MAIN_SCENARIO,
     PATH_CEMENT,
     figure_cache_dir,
 )
-from helpers import (
-    add_last_historical_line,
-    cache_is_valid,
-    model_to_h12_mapping,
-    save_pickle,
-    with_short_item_names,
+from helpers import cache_is_valid, model_to_h12_mapping, save_pickle, with_short_item_names
+from region_layouts import (
+    Region,
+    RegionLayout,
+    SinglePanelLayout,
+    TimeRange,
+    make_layouts,
+    member_regions,
 )
 
 from generate_data import build_cfg
 from remind_mfa.common.common_model import CommonModel
 from remind_mfa.common.helpers import init_model
 
+# Region layouts to plot (see region_layouts.LAYOUT_NAMES).
+LAYOUTS = ["single", "agg"]
+# Regions of the "single" layout: None for the World, or an aggregated, H12 or model region.
+SINGLE_REGIONS: list[str | None] = [None]
+# Shown period as (first year, last year); None keeps the default of the layout.
+TIME_RANGE: tuple[int | None, int | None] = (2000, 2100)
+# Build-up steps to plot (names of BUILD_UP_STEPS).
+STEPS = [
+    "prior_bottom_up",
+    "prior_other_uses",
+    "prior_top_down",
+    "reconciliation",
+    "future_bottom_up",
+    "future_top_down",
+    "future_combined",
+    "full",
+]
 # Region resolution of the model run. Overrides constants.REGION_MAPPING: the stock computation
-# runs out of memory with the GTAP 155 regions.
+# runs out of memory with the GTAP 155 regions. With "gtap155", single countries can be shown.
 RUN_REGION_MAPPING = "h12"
-
-RECONCILIATION_CACHE = PATH_CEMENT / "cache" / f"cement_reconciliation_{RUN_REGION_MAPPING}.pickle"
-FIGURE_CACHE = figure_cache_dir(MAIN_SCENARIO, RUN_REGION_MAPPING) / "stock_timeseries.pickle"
-
-# Shown period.
-PLOT_YEARS = (2000, 2050)
 
 # Residential and commercial building end uses on the top-down (u), extended (e) and bottom-up
 # (b) end-use dimensions.
 BUILDING_END_USES = {"u": ["Res", "Com"], "e": ["RS", "RM", "Com"], "b": ["RS", "RM", "Com"]}
 
-# Colors of figure 10: red for top-down, blue for bottom-up; transparent before the reconciliation.
+# Colors of figure 10: red for top-down, blue for bottom-up; prior estimates are faded once the
+# reconciled ones are shown.
 TD_COLOR = (178, 24, 43)
 BU_COLOR = (33, 102, 172)
-PRE_RECONCILIATION_ALPHA = 0.45
-
-
-def rgba(rgb: tuple[int, int, int], alpha: float = 1.0) -> str:
-    return f"rgba({rgb[0]},{rgb[1]},{rgb[2]},{alpha:.3f})"
-
-
 OTHER_COLOR = (110, 110, 110)
+FADED_ALPHA = 0.45
+LINE_WIDTH = 2
+COMBINED_NAME = "Combined"
+COMBINED_COLOR = "black"
+COMBINED_LINE_WIDTH = 4.5
+YLABEL = "In-use stock (t/capita)"
+Y_PADDING = 1.05
 
-# `used_in_future`: the final MFA uses the series in the future, so it stays solid.
-SERIES_STYLES = {
-    "td_pre": {
-        "name": "Top-down, prior",
-        "color": rgba(TD_COLOR, PRE_RECONCILIATION_ALPHA),
-        "used_in_future": False,
-    },
-    "bu_pre": {
-        "name": "Bottom-up, prior",
-        "color": rgba(BU_COLOR, PRE_RECONCILIATION_ALPHA),
-        "used_in_future": False,
-    },
-    "td_post": {"name": "Top-down, reconciled", "color": rgba(TD_COLOR), "used_in_future": False},
-    "bu_post": {"name": "Bottom-up, reconciled", "color": rgba(BU_COLOR), "used_in_future": False},
-    "other_pre": {
-        "name": "Other uses, prior",
-        "color": rgba(OTHER_COLOR, PRE_RECONCILIATION_ALPHA),
-        "used_in_future": False,
-    },
-    "other_post": {
-        "name": "Other uses, reconciled",
-        "color": rgba(OTHER_COLOR),
-        "used_in_future": True,
-    },
+# "single" layout: line labels at the right end, minimum vertical distance between two labels
+# (share of the y-axis range), font size, distance of the labels from the line ends (share of the
+# shown period) and the right margin (px) that holds them.
+LABEL_MIN_GAP = 0.07
+LABEL_FONT_SIZE = 13
+LABEL_OFFSET = 0.02
+LABEL_MARGIN = 200
+LABEL_LINE_COLOR = "rgba(0,0,0,0.4)"
+# Other layouts: right margin (px) of the legend and its font size.
+LEGEND_MARGIN = 230
+LEGEND_FONT_SIZE = 12
+
+
+@dataclass(frozen=True)
+class Series:
+    """An estimate of the stock.
+
+    Attributes:
+        name: Name in the labels and the legend.
+        rgb: Colour.
+        prior: Whether it is a prior (pre-reconciliation) estimate.
+        used_in_future: Whether the final MFA uses it in the future (solid there, else dashed).
+    """
+
+    name: str
+    rgb: tuple[int, int, int]
+    prior: bool
+    used_in_future: bool
+
+    def color(self, faded: bool) -> str:
+        alpha = FADED_ALPHA if faded and self.prior else 1.0
+        red, green, blue = self.rgb
+        return f"rgba({red},{green},{blue},{alpha:.3f})"
+
+
+SERIES = {
+    "td_pre": Series("Top-down, prior", TD_COLOR, prior=True, used_in_future=False),
+    "bu_pre": Series("Bottom-up, prior", BU_COLOR, prior=True, used_in_future=False),
+    "other_pre": Series("Other uses, prior", OTHER_COLOR, prior=True, used_in_future=False),
+    "td_post": Series("Top-down, reconciled", TD_COLOR, prior=False, used_in_future=False),
+    "bu_post": Series("Bottom-up, reconciled", BU_COLOR, prior=False, used_in_future=False),
+    "other_post": Series("Other uses, reconciled", OTHER_COLOR, prior=False, used_in_future=True),
 }
-WORLD_LABEL = "World"
-USED_NAME = "Combined"
-USED_COLOR = "black"
-# Transparent band underlying the used stock.
-USED_HIGHLIGHT_COLOR = "rgba(0,0,0,0.18)"
+PRIOR_KEYS = ("bu_pre", "other_pre", "td_pre")
+RECONCILED_KEYS = ("bu_post", "td_post", "other_post")
+ALL_KEYS = (*PRIOR_KEYS, *RECONCILED_KEYS)
 
-# Labels at the right end of the lines (replace a legend). Minimum vertical distance between two
-# labels as a share of the y-axis range, and padding of the y-axis range around the data.
-LABEL_FONT_SIZE = 12
-LABEL_MIN_GAP = {"global": 0.04, "panel": 0.075}
-Y_RANGE_PADDING = 0.05
 
-# Steps of the build-up of the global figure: shown estimates and whether the used stock is shown.
-BUILD_UP_STEPS: list[tuple[tuple[str, ...], bool]] = [
-    (("td_pre", "other_pre"), False),
-    (("td_pre", "other_pre", "bu_pre"), False),
-    (("td_pre", "other_pre", "bu_pre", "td_post", "other_post", "bu_post"), False),
-    (("td_pre", "other_pre", "bu_pre", "td_post", "other_post", "bu_post"), True),
-]
+@dataclass(frozen=True)
+class Step:
+    """A build-up step: the parts of the figure that are drawn.
+
+    Attributes:
+        shown: Estimates that are drawn.
+        labelled: Estimates (and "combined") that are labelled or in the legend.
+        extended: Reconciled estimates drawn into the future; the others end in the last
+            historical year.
+        faded: Whether the prior estimates are faded.
+        show_combined: Whether the combined stock (used by the model) is drawn.
+    """
+
+    shown: tuple[str, ...]
+    labelled: tuple[str, ...]
+    extended: tuple[str, ...] = ()
+    faded: bool = False
+    show_combined: bool = False
+
+
+BUILD_UP_STEPS = {
+    "prior_bottom_up": Step(("bu_pre",), ("bu_pre",)),
+    "prior_other_uses": Step(("bu_pre", "other_pre"), ("bu_pre", "other_pre")),
+    "prior_top_down": Step(PRIOR_KEYS, PRIOR_KEYS),
+    "reconciliation": Step(ALL_KEYS, RECONCILED_KEYS, faded=True),
+    "future_bottom_up": Step(ALL_KEYS, ("bu_post",), ("bu_post",), faded=True),
+    "future_top_down": Step(
+        ALL_KEYS, ("bu_post", "td_post"), ("bu_post", "td_post"), faded=True
+    ),
+    "future_combined": Step(
+        ALL_KEYS,
+        ("bu_post", "td_post", "combined"),
+        ("bu_post", "td_post"),
+        faded=True,
+        show_combined=True,
+    ),
+    "full": Step(
+        ALL_KEYS, (*RECONCILED_KEYS, "combined"), RECONCILED_KEYS, faded=True, show_combined=True
+    ),
+}
+# Step whose figures keep the plain file name, and the step that sets the axes of all steps.
+FULL_STEP = "full"
+
+
+def reconciliation_cache():
+    return PATH_CEMENT / "cache" / f"cement_reconciliation_{RUN_REGION_MAPPING}.pickle"
+
+
+def figure_cache():
+    # a dict of arrays rather than a StockTimeseriesData, so that loading the cache does not
+    # depend on the name of this module
+    return figure_cache_dir(MAIN_SCENARIO, RUN_REGION_MAPPING) / "stock_timeseries_arrays.pickle"
+
+
+# data
 
 
 @dataclass
@@ -226,148 +306,42 @@ def load_figure_data(force_refresh: bool = False) -> StockTimeseriesData:
 
     The figure cache is used if it is newer than the reconciliation cache.
     """
-    if not force_refresh and cache_is_valid(RECONCILIATION_CACHE, {"cache": FIGURE_CACHE}):
-        print(f"Loading figure data from cache: {FIGURE_CACHE}")
-        with FIGURE_CACHE.open("rb") as file_handle:
-            return pickle.load(file_handle)
+    cache_path = figure_cache()
+    if not force_refresh and cache_is_valid(reconciliation_cache(), {"cache": cache_path}):
+        print(f"Loading figure data from cache: {cache_path}")
+        with cache_path.open("rb") as file_handle:
+            return StockTimeseriesData(**pickle.load(file_handle))
 
     print("Building figure data cache from a model run")
     figure_data = extract_figure_data()
-    save_pickle(figure_data, FIGURE_CACHE)
+    save_pickle(vars(figure_data), cache_path)
     return figure_data
 
 
-def per_capita(
-    stock: fd.FlodymArray, population: fd.FlodymArray, regions: list[str] | None = None
-) -> np.ndarray:
-    """Stock per capita (t/capita) of the given model regions (all if None), dims (t,)."""
+class PerCapitaStocks:
+    """Per-capita stocks (t/capita) of all estimates, for any region."""
 
-    def regional_sum(array: fd.FlodymArray) -> np.ndarray:
-        values = array.sum_to(("t", "r")).values
-        if regions is None:
-            return values.sum(axis=1)
-        region_items = [str(region) for region in array.dims["r"].items]
-        return values[:, [region_items.index(region) for region in regions]].sum(axis=1)
+    def __init__(self, data: StockTimeseriesData):
+        self.time = np.array(data.used.dims["t"].items)
+        self.regions = [str(region) for region in data.population.dims["r"].items]
+        self.h12_of = model_to_h12_mapping(RUN_REGION_MAPPING)
+        self.values = {
+            key: self.time_and_region(getattr(data, key))
+            for key in (*SERIES, "used", "population")
+        }
 
-    return regional_sum(stock) / regional_sum(population)
+    def time_and_region(self, array: fd.FlodymArray) -> np.ndarray:
+        summed = array.sum_to(("t", "r"))
+        if [str(region) for region in summed.dims["r"].items] != self.regions:
+            raise ValueError(f"{array.name} has other regions than the population.")
+        return summed.values
 
-
-def agg_region_members(agg_region: str) -> list[str]:
-    """Model regions that belong to an aggregated region of `AGG_REGIONS`."""
-    to_h12 = model_to_h12_mapping(RUN_REGION_MAPPING)
-    return [region for region, h12 in to_h12.items() if AGG_REGIONS[h12] == agg_region]
-
-
-def shown_values(
-    data: StockTimeseriesData, regions: list[str] | None = None
-) -> tuple[np.ndarray, dict[str, np.ndarray]]:
-    """Years of PLOT_YEARS and the per-capita series of all estimates in them."""
-    years = np.array(data.used.dims["t"].items)
-    shown = (years >= PLOT_YEARS[0]) & (years <= PLOT_YEARS[1])
-    years = years[shown]
-    values = {
-        key: per_capita(getattr(data, key), data.population, regions)[shown]
-        for key in (*SERIES_STYLES, "used", "other_used")
-    }
-    return years, values
-
-
-def save(fig, output_name: str, width: int, height: int):
-    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-    png_path = (FIGURES_DIR / output_name).with_suffix(".png")
-    fig.update_layout(paper_bgcolor=BACKGROUND, plot_bgcolor=BACKGROUND)
-    fig.write_image(png_path, width=width, height=height, scale=3)
-    print(f"Saved figure to: {png_path}")
-
-
-def add_series(
-    fig: go.Figure,
-    years: np.ndarray,
-    values: np.ndarray,
-    key: str,
-    subplot: dict,
-):
-    """Line of an estimate: solid in the historical period, dashed in the future if unused."""
-    style = SERIES_STYLES[key]
-    line = {"color": style["color"], "width": 2}
-    if style["used_in_future"]:
-        fig.add_trace(
-            go.Scatter(x=years, y=values, mode="lines", name=style["name"], line=line),
-            **subplot,
-        )
-        return
-    historical = years <= LAST_HISTORICAL_YEAR
-    future = years >= LAST_HISTORICAL_YEAR
-    fig.add_trace(
-        go.Scatter(
-            x=years[historical],
-            y=values[historical],
-            mode="lines",
-            name=style["name"],
-            line=line,
-        ),
-        **subplot,
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=years[future],
-            y=values[future],
-            mode="lines",
-            name=style["name"],
-            line={**line, "dash": "dash"},
-        ),
-        **subplot,
-    )
-
-
-def add_panel(
-    fig: go.Figure,
-    years: np.ndarray,
-    values: dict[str, np.ndarray],
-    keys: tuple[str, ...] = tuple(SERIES_STYLES),
-    show_used: bool = True,
-    row: int | None = None,
-    col: int | None = None,
-):
-    """The estimates `keys` of one region and, if `show_used`, the used stocks highlighted."""
-    subplot = {"row": row, "col": col} if row is not None else {}
-    if show_used:
-        used_keys = ("used", "other_used") if "other_post" in keys else ("used",)
-        for key in used_keys:
-            fig.add_trace(
-                go.Scatter(
-                    x=years,
-                    y=values[key],
-                    mode="lines",
-                    line={"color": USED_HIGHLIGHT_COLOR, "width": 12},
-                    hoverinfo="skip",
-                ),
-                **subplot,
-            )
-    for key in keys:
-        add_series(fig, years, values[key], key, subplot)
-    if not show_used:
-        return
-    # historically, the used stock is the reconciled top-down stock, which stays visible
-    future = years >= LAST_HISTORICAL_YEAR
-    fig.add_trace(
-        go.Scatter(
-            x=years[future],
-            y=values["used"][future],
-            mode="lines",
-            name=USED_NAME,
-            line={"color": USED_COLOR, "width": 2.5},
-        ),
-        **subplot,
-    )
-
-
-def y_range(values: dict[str, np.ndarray]) -> list[float]:
-    """Y-axis range spanning all shown values, with Y_RANGE_PADDING on both sides."""
-    all_values = np.concatenate(list(values.values()))
-    lower, upper = np.nanmin(all_values), np.nanmax(all_values)
-    padding = Y_RANGE_PADDING * (upper - lower)
-    return [float(lower - padding), float(upper + padding)]
+    def __call__(self, key: str, region: Region) -> np.ndarray:
+        """Per-capita stock of an estimate (or "combined") in a region."""
+        members = np.isin(self.regions, member_regions(region, self.h12_of))
+        stock_key = "used" if key == "combined" else key
+        stock = self.values[stock_key][:, members].sum(axis=1)
+        return stock / self.values["population"][:, members].sum(axis=1)
 
 
 def spread_labels(targets: list[float], min_gap: float, bounds: list[float]) -> list[float]:
@@ -390,161 +364,178 @@ def spread_labels(targets: list[float], min_gap: float, bounds: list[float]) -> 
     return list(spread)
 
 
-def add_end_labels(
-    fig: go.Figure,
-    values: dict[str, np.ndarray],
-    y_bounds: list[float],
-    min_gap: float,
-    keys: tuple[str, ...] = tuple(SERIES_STYLES),
-    show_used: bool = True,
-    xref: str = "x",
-    yref: str = "y",
-):
-    """Label each line of `keys` (and the used stock if `show_used`) at its end (PLOT_YEARS[1]).
-    Overlapping labels are spread vertically and connected to their line end by a thin line."""
-    labels = [(key, SERIES_STYLES[key]["name"], SERIES_STYLES[key]["color"]) for key in keys]
-    if show_used:
-        labels.append(("used", USED_NAME, USED_COLOR))
-    targets = [float(values[key][-1]) for key, _, _ in labels]
-    gap = min_gap * (y_bounds[1] - y_bounds[0])
-    positions = spread_labels(targets, gap, y_bounds)
-    label_x = PLOT_YEARS[1] + 0.04 * (PLOT_YEARS[1] - PLOT_YEARS[0])
-    for (key, text, color), target, position in zip(labels, targets, positions):
-        fig.add_annotation(
-            x=PLOT_YEARS[1],
-            y=target,
-            ax=label_x,
-            ay=position,
-            xref=xref,
-            yref=yref,
-            axref=xref,
-            ayref=yref,
-            text=f"<b>{text}</b>" if key == "used" else text,
-            xanchor="left",
-            showarrow=True,
-            arrowhead=0,
-            arrowwidth=0.6,
-            arrowcolor="rgba(0,0,0,0.35)",
-            standoff=2,
-            font={"size": LABEL_FONT_SIZE, "color": color},
+def save(fig: go.Figure, output_name: str, width: int, height: int):
+    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    png_path = (FIGURES_DIR / output_name).with_suffix(".png")
+    fig.write_image(png_path, width=width, height=height, scale=3)
+    print(f"Saved figure to: {png_path}")
+
+
+# figure
+
+
+class StockFigure:
+    """The per-capita stocks in the region layouts, in the build-up steps."""
+
+    def __init__(self, data: StockTimeseriesData):
+        self.stocks = PerCapitaStocks(data)
+        self.time = self.stocks.time
+        self.step_name = FULL_STEP
+
+    @property
+    def step(self) -> Step:
+        return BUILD_UP_STEPS[self.step_name]
+
+    def output_name(self, layout_name: str) -> str:
+        name = f"fig14_stock_reconciliation_{layout_name}"
+        if self.step_name == FULL_STEP:
+            return name
+        number = list(BUILD_UP_STEPS).index(self.step_name) + 1
+        return f"{name}_step{number}_{self.step_name}"
+
+    def end_year(self, key: str, last_year: int) -> int:
+        """Last year of a line in the current step."""
+        if key == "combined" or key in self.step.extended:
+            return last_year
+        return min(LAST_HISTORICAL_YEAR, last_year)
+
+    def y_max(self, region: Region, first_year: int, last_year: int) -> float:
+        """Upper end of the y-axis of a panel: the maximum of all lines of the full step, so that
+        the axes are the same in all steps."""
+        full = BUILD_UP_STEPS[FULL_STEP]
+        keys = (*full.shown, "combined") if full.show_combined else full.shown
+        maxima = []
+        for key in keys:
+            last = last_year if key == "combined" or key in full.extended else LAST_HISTORICAL_YEAR
+            shown = (self.time >= first_year) & (self.time <= min(last, last_year))
+            maxima.append(float(self.stocks(key, region)[shown].max()))
+        return Y_PADDING * max(maxima)
+
+    def add_line(
+        self, fig: go.Figure, key: str, region: Region, years: tuple[int, int], position: dict,
+        showlegend: bool,
+    ):
+        """Line of an estimate within `years`, dashed in the future if the model does not use it
+        there. Only the first part of a line has a legend entry."""
+        series = SERIES[key]
+        values = self.stocks(key, region)
+        shown = (self.time >= years[0]) & (self.time <= self.end_year(key, years[1]))
+        line = {"color": series.color(self.step.faded), "width": LINE_WIDTH}
+        common = {"mode": "lines", "name": series.name, "legendgroup": key}
+        # all drawn lines are in the legend, also the faded unlabelled ones
+        legend = showlegend
+        if series.used_in_future:
+            parts = [(shown, line, legend)]
+        else:
+            historical = shown & (self.time <= LAST_HISTORICAL_YEAR)
+            future = shown & (self.time >= LAST_HISTORICAL_YEAR)
+            parts = [(historical, line, legend), (future, {**line, "dash": "dash"}, False)]
+        for part, part_line, part_legend in parts:
+            if not part.any():
+                continue
+            fig.add_trace(
+                go.Scatter(
+                    x=self.time[part],
+                    y=values[part],
+                    line=part_line,
+                    showlegend=part_legend,
+                    **common,
+                ),
+                **position,
+            )
+
+    def add_combined(
+        self, fig: go.Figure, region: Region, years: tuple[int, int], position: dict,
+        showlegend: bool,
+    ):
+        """The stock used by the model: a thick black line underneath the estimates."""
+        shown = (self.time >= years[0]) & (self.time <= years[1])
+        fig.add_trace(
+            go.Scatter(
+                x=self.time[shown],
+                y=self.stocks("combined", region)[shown],
+                mode="lines",
+                line={"color": COMBINED_COLOR, "width": COMBINED_LINE_WIDTH},
+                name=COMBINED_NAME,
+                legendgroup="combined",
+                showlegend=showlegend,
+            ),
+            **position,
         )
 
+    def add_end_labels(self, fig: go.Figure, region: Region, years: tuple[int, int], y_max: float):
+        """Label the labelled lines at their right end; lines that end in the same year are
+        spread together, and connected to their labels by thin lines."""
+        label_ends = {key: self.end_year(key, years[1]) for key in self.step.labelled}
+        for end_year in sorted(set(label_ends.values())):
+            keys = [key for key, end in label_ends.items() if end == end_year]
+            index = list(self.time).index(end_year)
+            targets = [float(self.stocks(key, region)[index]) for key in keys]
+            positions = spread_labels(targets, LABEL_MIN_GAP * y_max, [0.0, y_max])
+            label_x = end_year + LABEL_OFFSET * (years[1] - years[0])
+            for key, target, position in zip(keys, targets, positions):
+                if key == "combined":
+                    text, color = f"<b>{COMBINED_NAME}</b>", COMBINED_COLOR
+                else:
+                    text, color = SERIES[key].name, SERIES[key].color(faded=False)
+                fig.add_annotation(
+                    x=end_year,
+                    y=target,
+                    ax=label_x,
+                    ay=position,
+                    xref="x",
+                    yref="y",
+                    axref="x",
+                    ayref="y",
+                    text=text,
+                    xanchor="left",
+                    showarrow=True,
+                    arrowhead=0,
+                    arrowwidth=0.8,
+                    arrowcolor=LABEL_LINE_COLOR,
+                    standoff=2,
+                    font={"size": LABEL_FONT_SIZE, "color": color},
+                )
 
-def plot_global(
-    data: StockTimeseriesData,
-    output_name: str,
-    keys: tuple[str, ...] = tuple(SERIES_STYLES),
-    show_used: bool = True,
-    range_keys: tuple[str, ...] | None = None,
-):
-    """Global figure with the estimates `keys` and, if `show_used`, the used stock. The y-axis
-    spans the series `range_keys` (default: all shown series), so that the steps of a build-up
-    can share their axes."""
-    years, values = shown_values(data)
-    fig = go.Figure()
-    add_panel(fig, years, values, keys, show_used)
-    add_last_historical_line(fig, label=True)
-    if range_keys is None:
-        range_keys = (*keys, "used") if show_used else keys
-    y_bounds = y_range({key: values[key] for key in range_keys})
-    add_end_labels(fig, values, y_bounds, LABEL_MIN_GAP["global"], keys, show_used)
-
-    fig.update_layout(
-        template="plotly_white",
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        showlegend=False,
-        margin={"t": 30, "l": 80, "b": 60, "r": 200},
-    )
-    fig.update_xaxes(
-        title={"text": "Year", "font": {"size": 15}},
-        range=list(PLOT_YEARS),
-        tickfont={"size": 12},
-    )
-    fig.update_yaxes(
-        title={"text": "In-use stock (t/capita)", "font": {"size": 15}},
-        range=y_bounds,
-        tickfont={"size": 12},
-    )
-    save(fig, output_name, width=1200, height=600)
-
-
-def plot_agg_regions(data: StockTimeseriesData, output_name: str):
-    """One panel for the world and one per aggregated region. The lines are labelled in the
-    world panel, which gets extra space on its right for the labels."""
-    panels = [WORLD_LABEL, *AGG_REGION_ORDER]
-    n_cols = 3
-    fig = make_subplots(
-        rows=2,
-        cols=n_cols,
-        subplot_titles=panels,
-        horizontal_spacing=0.07,
-        vertical_spacing=0.12,
-    )
-    for index, panel in enumerate(panels):
-        row, col = divmod(index, n_cols)
-        regions = None if panel == WORLD_LABEL else agg_region_members(panel)
-        years, values = shown_values(data, regions)
-        add_panel(fig, years, values, row=row + 1, col=col + 1)
-        add_last_historical_line(fig, label=index == 0, row=row + 1, col=col + 1)
-        y_bounds = y_range(values)
-        fig.update_yaxes(range=y_bounds, row=row + 1, col=col + 1)
-        if panel == WORLD_LABEL:
-            add_end_labels(fig, values, y_bounds, LABEL_MIN_GAP["panel"])
-
-    # Column domains with a wider gap after the first column for the labels of the world panel.
-    # The subplot titles are centred above their column, so they move with it.
-    column_domains = [[0.0, 0.25], [0.405, 0.685], [0.72, 1.0]]
-    for index in range(2 * n_cols):
-        row, col = divmod(index, n_cols)
-        fig.update_xaxes(domain=column_domains[col], row=row + 1, col=col + 1)
-    for index, annotation in enumerate(fig.layout.annotations[: len(panels)]):
-        domain = column_domains[index % n_cols]
-        annotation.x = (domain[0] + domain[1]) / 2
-        annotation.font = {"size": 15}
-
-    fig.update_layout(
-        template="plotly_white",
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        showlegend=False,
-        margin={"t": 40, "l": 90, "b": 90, "r": 30},
-    )
-    fig.update_xaxes(range=list(PLOT_YEARS), tickfont={"size": 12})
-    fig.update_yaxes(tickfont={"size": 12})
-    fig.add_annotation(
-        text="In-use stock (t/capita)",
-        x=-0.05,
-        y=0.5,
-        xref="paper",
-        yref="paper",
-        showarrow=False,
-        textangle=-90,
-        font={"size": 15},
-    )
-    fig.add_annotation(
-        text="Year",
-        x=0.5,
-        y=-0.08,
-        xref="paper",
-        yref="paper",
-        showarrow=False,
-        font={"size": 15},
-    )
-    save(fig, output_name, width=1800, height=900)
+    def plot(self, layout: RegionLayout):
+        """The current step in a region layout: labelled at the line ends in the "single" layout,
+        with a legend right of the panels otherwise."""
+        fig = layout.make_figure()
+        labelled = isinstance(layout, SinglePanelLayout)
+        for index, panel in enumerate(layout.panels):
+            years = (layout.first_year(panel), layout.last_year)
+            showlegend = index == 0 and not labelled
+            if self.step.show_combined:
+                self.add_combined(fig, panel.region, years, panel.position, showlegend)
+            for key in self.step.shown:
+                self.add_line(fig, key, panel.region, years, panel.position, showlegend)
+            y_max = self.y_max(panel.region, *years)
+            fig.update_yaxes(range=[0, y_max], **panel.position)
+            if labelled:
+                self.add_end_labels(fig, panel.region, years, y_max)
+        margin = dict(layout.margin)
+        if labelled:
+            margin["r"] = LABEL_MARGIN
+            fig.update_layout(showlegend=False)
+        else:
+            margin["r"] = LEGEND_MARGIN
+            fig.update_layout(
+                legend={
+                    "x": 1.01,
+                    "xanchor": "left",
+                    "y": 1,
+                    "yanchor": "top",
+                    "font": {"size": LEGEND_FONT_SIZE},
+                }
+            )
+        width, height = layout.finish(fig, YLABEL, margin)
+        save(fig, self.output_name(layout.name), width, height)
 
 
-figure_data = load_figure_data()
-plot_global(figure_data, f"fig14_stock_reconciliation_timeseries_global_{RUN_REGION_MAPPING}")
-plot_agg_regions(figure_data, f"fig14_stock_reconciliation_timeseries_agg_{RUN_REGION_MAPPING}")
-# step-by-step build-up of the global figure (e.g. for slides), with shared axes
-for step, (keys, show_used) in enumerate(BUILD_UP_STEPS, start=1):
-    plot_global(
-        figure_data,
-        f"fig14_stock_reconciliation_timeseries_global_step{step}_{RUN_REGION_MAPPING}",
-        keys,
-        show_used,
-        range_keys=(*BUILD_UP_STEPS[-1][0], "used", "other_used"),
-    )
+figure = StockFigure(load_figure_data())
+for layout in make_layouts(LAYOUTS, SINGLE_REGIONS, TimeRange(*TIME_RANGE)):
+    for step_name in STEPS:
+        figure.step_name = step_name
+        figure.plot(layout)
 
 print("END")

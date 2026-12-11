@@ -80,14 +80,19 @@ def shade(base_hex: str, t: float) -> str:
 
 
 def add_last_historical_line(
-    fig: go.Figure, label: bool = False, row: int | None = None, col: int | None = None
+    fig: go.Figure,
+    label: bool = False,
+    row: int | None = None,
+    col: int | None = None,
+    label_side: str = "left",
 ):
-    """Dashed vertical line at the last historical year, optionally labelled on its left."""
+    """Dashed vertical line at the last historical year, optionally labelled on its left or
+    right (`label_side`)."""
     kwargs = {"row": row, "col": col} if row is not None else {}
     if label:
         kwargs |= {
             "annotation_text": "Last historical year",
-            "annotation_position": "top left",
+            "annotation_position": f"top {label_side}",
             "annotation_font": {"size": 11, "color": "black"},
         }
     fig.add_vline(

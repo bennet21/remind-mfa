@@ -40,6 +40,9 @@ LAYOUT_NAMES = ("single", "agg", "h12", "h12_world")
 # Frame around the World panel of the "agg" layout (corner radius in px).
 WORLD_FRAME = {"color": "rgba(0,0,0,0.8)", "width": 2, "radius": 12}
 LAST_HISTORICAL_LABEL = "Last historical year"
+# Minimum share of the shown period before the last historical year for its label to fit left of
+# the line.
+HISTORICAL_LABEL_MIN_SHARE = 0.4
 
 type Region = str | None
 
@@ -180,6 +183,13 @@ class RegionLayout:
         """Mask of the years of `time` (numpy array) shown in a panel."""
         return (time >= self.first_year(panel)) & (time <= self.last_year)
 
+    def historical_label_side(self, panel: Panel) -> str:
+        """Side of the label of the last historical year: right of the line if the shown
+        historical period is shorter than HISTORICAL_LABEL_MIN_SHARE of the shown period."""
+        first, last = self.first_year(panel), self.last_year
+        historical_share = (LAST_HISTORICAL_YEAR - first) / (last - first)
+        return "left" if historical_share >= HISTORICAL_LABEL_MIN_SHARE else "right"
+
     @property
     def name(self) -> str:
         """Part of the file names, with the shown period if it is constrained."""
@@ -212,7 +222,12 @@ class RegionLayout:
         for panel in self.panels:
             # not at the right edge, e.g. of a figure of the historical period only
             if self.first_year(panel) <= LAST_HISTORICAL_YEAR < self.last_year:
-                add_last_historical_line(fig, label=panel.region is None, **panel.position)
+                add_last_historical_line(
+                    fig,
+                    label=panel.region is None,
+                    label_side=self.historical_label_side(panel),
+                    **panel.position,
+                )
             fig.update_xaxes(range=[self.first_year(panel), self.last_year], **panel.position)
             fig.update_yaxes(showgrid=True, **panel.position)
         for annotation in fig.layout.annotations[: len(self.panels)]:
