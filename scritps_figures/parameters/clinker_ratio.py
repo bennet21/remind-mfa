@@ -23,13 +23,12 @@ from constants import (
     FIGURES_DIR,
     LAST_HISTORICAL_YEAR,
     REGION_SHORT_NAMES,
-    SSP_CACHE_DIRS,
     SSP_COLORS,
     SSP_DASHES,
     SSP_LABELS,
     SSP_SOURCE_PICKLES,
 )
-from helpers import cement_demand, load_mfas, shared_range
+from helpers import load_model, shared_range
 
 YLABEL = "Clinker ratio"
 SSPS = list(SSP_SOURCE_PICKLES.keys())
@@ -37,7 +36,7 @@ OUTPUT_DIR = FIGURES_DIR / "parameters"
 NCOLS_REGIONAL = 4
 
 combined_by_ssp = {
-    ssp: load_mfas(SSP_SOURCE_PICKLES[ssp], SSP_CACHE_DIRS[ssp])["combined"] for ssp in SSPS
+    ssp: load_model(SSP_SOURCE_PICKLES[ssp]).bu_mfa_reconciled for ssp in SSPS
 }
 time = combined_by_ssp[SSPS[0]].parameters["clinker_ratio"].dims["t"].items
 regions = combined_by_ssp[SSPS[0]].parameters["clinker_ratio"].dims["r"].items
@@ -48,7 +47,7 @@ def clinker_ratio(combined, region=None):
     if region is not None:
         return combined.parameters["clinker_ratio"][{"r": region}].values
 
-    demand = cement_demand(combined)
+    demand = combined.flows["cement_market => construction"].sum_to(("t", "r"))
     weighted = (combined.parameters["clinker_ratio"] * demand).sum_to("t")
     total = demand.sum_to("t")
     return (weighted / total).values

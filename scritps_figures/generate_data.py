@@ -4,8 +4,8 @@ Run from the repo root: `uv run --no-sync python scritps_figures/generate_data.p
 followed by `--region-mapping <h12|gtap155>` (default: constants.REGION_MAPPING) and a subset of
 the scenarios (default: constants.SCENARIOS), e.g.
 `uv run --no-sync python scritps_figures/generate_data.py --region-mapping gtap155 SSP2`.
-Runs the cement model twice per scenario, with config/figs_cement.toml stacked on config/default.toml:
-- reconciled: parameter reconciliation on (set in the overlay), exported with RECONCILED_PREFIX.
+Runs the cement model twice per scenario, using config/default.toml:
+- reconciled: parameter reconciliation on, exported with RECONCILED_PREFIX.
 - unreconciled: parameter reconciliation off, exported with UNRECONCILED_PREFIX.
 
 After each run, the data needed by the figures is extracted into small caches
@@ -50,7 +50,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-8s %(me
 
 
 def build_cfg(scenario: str, reconcile: bool, region_mapping: str) -> dict:
-    cfg = load_config(["default", "figs_cement"], ModelNames.CEMENT)
+    cfg = load_config(["default"], ModelNames.CEMENT)
+    cfg["visualization"].update(do_visualize=False, do_show_figs=False)
+    cfg["export"]["pickle"]["do_export"] = True
     cfg["input"]["region_mapping"] = region_mapping
     cfg["model_switches"]["scenario"] = scenario
     cfg["model_switches"]["parameter_reconciliation"] = reconcile
@@ -96,9 +98,10 @@ def run_ce_steps(ce_scenario: str, region_mapping: str) -> None:
         logging.info("=" * 80)
         logging.info(f"Running {ce_scenario} step {step_number} (up to '{step.label}')...")
         cfg = build_cfg(ce_scenario, reconcile=True, region_mapping=region_mapping)
-        cfg["model_switches"]["scenario_parameter_subset"] = chain.parameter_subset(step_number)
-        model = init_model(cfg=cfg)
-        model.run()
+        with chain.step_directory(step_number) as directory:
+            cfg["input"]["scenarios_path"] = str(directory)
+            model = init_model(cfg=cfg)
+            model.run()
         cache_path = figure_cache_paths(chain.run_name(step_number), region_mapping)["reconciled"]
         save_pickle(extract_reconciled(model), cache_path)
         logging.info(f"Wrote {cache_path}")

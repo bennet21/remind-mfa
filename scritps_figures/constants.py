@@ -1,6 +1,6 @@
 from pathlib import Path
 
-import pyam
+import pyam.plotting
 
 PATH_CEMENT = Path("data_out")
 CACHE_DIR_CEMENT = Path("data/cement/output/cache")

@@ -26,13 +26,12 @@ from constants import (
     OTHER_CIV_NAME,
     OTHER_IND_NAME,
     REGION_SHORT_NAMES,
-    SSP_CACHE_DIRS,
     SSP_COLORS,
     SSP_DASHES,
     SSP_LABELS,
     SSP_SOURCE_PICKLES,
 )
-from helpers import load_mfas, shared_range
+from helpers import load_model, shared_range
 
 YLABEL = "Mean lifetime (years)"
 SSPS = list(SSP_SOURCE_PICKLES.keys())
@@ -41,7 +40,7 @@ NCOLS = 4
 END_USE_DISPLAY_NAMES = {**FUNCTION_DISPLAY_NAMES, "Ind": OTHER_IND_NAME, "Civ": OTHER_CIV_NAME}
 
 combined_by_ssp = {
-    ssp: load_mfas(SSP_SOURCE_PICKLES[ssp], SSP_CACHE_DIRS[ssp])["combined"] for ssp in SSPS
+    ssp: load_model(SSP_SOURCE_PICKLES[ssp]).bu_mfa_reconciled for ssp in SSPS
 }
 time = combined_by_ssp[SSPS[0]].parameters["lifetime_mean"].dims["t"].items
 regions = combined_by_ssp[SSPS[0]].parameters["lifetime_mean"].dims["r"].items

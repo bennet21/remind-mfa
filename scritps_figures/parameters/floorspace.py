@@ -24,13 +24,12 @@ from constants import (
     FIGURES_DIR,
     LAST_HISTORICAL_YEAR,
     REGION_SHORT_NAMES,
-    SSP_CACHE_DIRS,
     SSP_COLORS,
     SSP_DASHES,
     SSP_LABELS,
     SSP_SOURCE_PICKLES,
 )
-from helpers import load_mfas, shared_range
+from helpers import load_model, shared_range
 
 YLABEL = "Floorspace per capita (m²/cap)"
 END_USES = [("Res", "Residential"), ("Com", "Commercial")]
@@ -38,7 +37,7 @@ SSPS = list(SSP_SOURCE_PICKLES.keys())
 OUTPUT_DIR = FIGURES_DIR / "parameters"
 
 combined_by_ssp = {
-    ssp: load_mfas(SSP_SOURCE_PICKLES[ssp], SSP_CACHE_DIRS[ssp])["combined"] for ssp in SSPS
+    ssp: load_model(SSP_SOURCE_PICKLES[ssp]).bu_mfa_reconciled for ssp in SSPS
 }
 regions = combined_by_ssp[SSPS[0]].stocks["floorspace"].stock.dims["r"].items
 

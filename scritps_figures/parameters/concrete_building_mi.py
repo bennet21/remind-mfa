@@ -25,14 +25,13 @@ from constants import (
     LAST_HISTORICAL_YEAR,
     OTHER_STRUCTURE_KEYS,
     REGION_SHORT_NAMES,
-    SSP_CACHE_DIRS,
     SSP_COLORS,
     SSP_DASHES,
     SSP_LABELS,
     SSP_SOURCE_PICKLES,
     STRUCTURE_DISPLAY_NAMES,
 )
-from helpers import load_mfas, shared_range
+from helpers import load_model, shared_range
 from remind_mfa.cement.cement_mfa_system_bottom_up import expand_common_to_bu
 
 YLABEL = "Concrete material intensity (t/m²)"
@@ -43,7 +42,7 @@ STRUCTURES = [s for s in STRUCTURE_DISPLAY_NAMES if s not in OTHER_STRUCTURE_KEY
 END_USES = list(FUNCTION_DISPLAY_NAMES)
 
 combined_by_ssp = {
-    ssp: load_mfas(SSP_SOURCE_PICKLES[ssp], SSP_CACHE_DIRS[ssp])["combined"] for ssp in SSPS
+    ssp: load_model(SSP_SOURCE_PICKLES[ssp]).bu_mfa_reconciled for ssp in SSPS
 }
 time = combined_by_ssp[SSPS[0]].parameters["concrete_building_mi"].dims["t"].items
 regions = combined_by_ssp[SSPS[0]].parameters["concrete_building_mi"].dims["r"].items
