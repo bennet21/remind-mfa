@@ -1,4 +1,9 @@
 site_name: REMIND-MFA
+not_in_nav: |
+  /*/assumptions.md
+  /*/config_schema.md
+  /*/scenario_parameters.md
+  /*/definitions/*.md
 nav:
   - Home: index.md
   - Model overview:
