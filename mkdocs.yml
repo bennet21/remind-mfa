@@ -29,7 +29,10 @@ nav:
       - Code structure: atlas/pipeline/code_structure.md
       - Data structure: atlas/pipeline/data_structure.md
       - Outputs: atlas/pipeline/outputs.md
-theme: readthedocs
+theme:
+  name: readthedocs
+  hljs_languages:
+    - powershell
 plugins:
   - search
   - drawio
@@ -49,7 +52,8 @@ markdown_extensions:
   - tables
   - toc:
       permalink: true
-  - pymdownx.highlight
+  - pymdownx.highlight:
+      use_pygments: false
   - pymdownx.arithmatex:
       generic: true
   - pymdownx.superfences:
